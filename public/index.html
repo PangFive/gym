@@ -3612,7 +3612,7 @@ function openSettings() {
 
     <h3 class="sh2">Perangkat ini</h3>
     <div class="sgroup">
-      ${link('sparkles', '#2f7cf6', 'AI (kalori & latihan)', 'aiSetup', aiConf().key ? `${aiName()} terhubung · ${aiConf().prov === 'ag' ? esc(aiConf().email || 'OAuth Google') : 'key tersimpan di perangkat ini'}` : 'Belum terhubung · ketuk untuk login Antigravity atau pasang 9router')}
+      ${link('sparkles', '#2f7cf6', 'AI (kalori & latihan)', 'aiSetup', aiConf().key ? `${aiName()} terhubung · key tersimpan di perangkat ini` : 'Belum terhubung · ketuk untuk memasang key Gemini atau 9router')}
       ${standalone() ? '' : link('download', '#14b8a6', `Pasang ${esc(APP.appName)} di layar utama`, 'install', 'Buka seperti aplikasi dan tetap jalan offline')}
     </div>
 
@@ -4265,51 +4265,28 @@ const AI_KEY = 'why_ai';
 // gemini-flash-latest (the old default) can think for over a minute; 3.5 Flash with minimal
 // thinking answers in a couple of seconds. On 9router, WHY is the combo made for this app.
 // 9router sits behind the owner's own domain (a Cloudflare Worker there answers the browser's CORS check);
-// the tunnel address saved by earlier versions moves to it. Antigravity logs in with Google OAuth.
+// the tunnel address saved by earlier versions moves to it.
 const AI_MODEL = 'gemini-3.5-flash', ROUTER_MODEL = 'WHY', ROUTER_URL = 'https://9router.nakamo.fun/v1', ROUTER_OLD = 'https://ryysvy8.abc-tunnel.us/v1';
-const AG_MODEL = 'gemini-3.8-flash', AG_PROXY = 'https://9router.nakamo.fun/ag', AG_PROJECT = 'rising-fact-p41fc';
-const AG_CLIENT_ID = '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com';
-const AG_CLIENT_SECRET = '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';
-const AG_REDIRECT = 'http://localhost:51121/oauth-callback';
-const AG_SCOPES = 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog https://www.googleapis.com/auth/experimentsandconfigs';
-const AG_MODELS_DEF = ['gemini-3.8-flash', 'gemini-3.8-flash-high', 'gemini-3.7-flash', 'claude-sonnet-5-5', 'claude-opus-5-5-high'];
 const AI_PROV = {
-  gemini: { name: 'Gemini', hidden: true, model: AI_MODEL, site: 'AI Studio', who: 'Google Gemini', cost: 'gratis',
+  gemini: { name: 'Gemini', model: AI_MODEL, site: 'AI Studio', who: 'Google Gemini', cost: 'gratis',
     steps: ['Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>', 'Masuk dengan akun Google, lalu ketuk <b>Create API key</b>', 'Ketuk ikon salin di samping key, lalu tempel di bawah'] },
-  ag: { name: 'Antigravity', model: AG_MODEL, site: 'OAuth Google', who: 'Google Antigravity', cost: 'login OAuth Google',
-    steps: IN_APP
-      ? ['Ketuk <b>Login dengan Google</b> di bawah, lalu pilih akun Google di browser yang terbuka', 'Setelah disetujui, aplikasi otomatis menangkap login dan memuat daftar model', 'Pilih model, lalu ketuk <b>Tes &amp; simpan</b>']
-      : ['Ketuk <b>Login dengan Google</b> di bawah, lalu masuk &amp; setujui akses di tab yang terbuka', 'Saat halaman mengarah ke <code>localhost:51121</code> (tidak bisa dibuka), <b>salin seluruh URL</b> dari address bar browser', 'Tempel URL di kolom bawah (atau ketuk <b>Tempel</b>), pilih model, lalu ketuk <b>Tes &amp; simpan</b>'] },
   router: { name: '9router', model: ROUTER_MODEL, site: 'dashboard 9router', who: '9router, lalu ke provider model yang dipilih', cost: 'dari dashboard 9router',
     steps: ['Buka dashboard 9router, lalu salin <b>API key</b> (atau buat yang baru)', 'Tempel key di bawah. <b>Alamat server</b> sudah terisi; ganti bila alamatnya berubah', 'Pilih model. Combo tampil paling atas dan pindah sendiri ke provider lain bila satu gagal'] },
 };
 const aiStore = () => { try { return JSON.parse(localStorage.getItem(AI_KEY)) || {} } catch { return {} } };
-// Gemini's settings sit at the top level (as before a second AI came), Antigravity's under .ag,
-// and 9router's under .router.
+// Gemini's settings sit at the top level (as before a second AI came), 9router's under .router.
+// The direct Claude option of before is gone; its key is ignored and dropped on the next save.
 function aiConfOf(prov, s = aiStore()) {
-  if (!AI_PROV[prov]) prov = 'ag';
-  const c = (prov === 'router' ? s.router : prov === 'ag' ? s.ag : s) || {}, def = AI_PROV[prov].model;
-  return { prov, key: c.key || '', access: c.access || '', exp: c.exp || 0, email: c.email || '', project: c.project || '',
-    url: prov === 'router' ? (cleanUrl(c.url) === ROUTER_OLD ? '' : cleanUrl(c.url)) || ROUTER_URL : prov === 'ag' ? cleanAgUrl(c.url) || AG_PROXY : '',
+  const c = (prov === 'router' ? s.router : s) || {}, def = AI_PROV[prov].model;
+  return { prov, key: c.key || '', url: prov === 'router' ? (cleanUrl(c.url) === ROUTER_OLD ? '' : cleanUrl(c.url)) || ROUTER_URL : '',
     model: !c.model || c.model === 'gemini-flash-latest' ? def : c.model, models: asList(c.models), ms: c.ms || {}, rec: c.rec || def };
 }
 // the provider saved last
-const aiConf = () => {
-  const s = aiStore();
-  const use = s.use === 'ag' && s.ag?.key ? 'ag' : s.use === 'router' && s.router?.key ? 'router'
-    : s.ag?.key ? 'ag' : s.router?.key ? 'router' : s.key ? 'gemini' : (AI_PROV[s.use] ? s.use : 'ag');
-  return aiConfOf(use, s);
-};
+const aiConf = () => { const s = aiStore(); return aiConfOf(s.use === 'router' || (!s.key && s.router?.key) ? 'router' : 'gemini', s) };
 const aiName = () => AI_PROV[aiConf().prov].name;
 // Spaces and line breaks sneak in when copying; the key's format is the provider's business
-// (AIza…, AQ.…, sk-…, 1//…), so the provider itself decides whether it is valid.
-const cleanKey = v => String(v || '').replace(/[^\w./-]+/g, '');
-const cleanAgUrl = v => {
-  let u = String(v || '').replace(/\s+/g, '').replace(/\/+$/, '');
-  if (!u) return '';
-  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-  try { return new URL(u).pathname === '/' ? u + '/ag' : u } catch { return '' }
-};
+// (AIza…, AQ.…, sk-…), so the provider itself decides whether it is valid.
+const cleanKey = v => String(v || '').replace(/[^\w.-]+/g, '');
 // The 9router address as pasted: https:// added when missing, a trailing slash or /chat/completions
 // dropped, /v1 added to a bare host (9router serves its OpenAI-style API there). '' when unusable.
 const cleanUrl = v => {
@@ -4702,57 +4679,41 @@ function vMeals() {
     ${energy() ? '' : profileCta()}
     ${weightCard()}`;
 }
-// ---- the AI: Gemini, Antigravity (OAuth Google), or 9router, picked on top of the sheet (swap redraws only the sheet's body)
-function agAcctHtml(c) {
-  if (!c?.key) return '';
-  return `<div class="pprev" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px">
-    <div style="min-width:0"><b style="display:block;font-size:14.5px;color:#0b8a5e;overflow:hidden;text-overflow:ellipsis">${esc(c.email || 'Akun Google terhubung')}</b>
-      <small style="color:var(--muted);font-weight:600">OAuth Antigravity aktif · Project: ${esc(c.project || AG_PROJECT)}</small></div>
-    <button type="button" class="btn soft sm" data-a="agLogin" style="flex:none">Ganti akun</button>
-  </div>`;
-}
+// ---- the AI: Gemini or 9router, picked on top of the sheet (swap redraws only the sheet's body)
 function openAiSetup(then, prov = aiConf().prov, swap) {
   if (!swap) ui.aiThen = then || null;
   ui.aiProv = prov;
-  const c = aiConfOf(prov), p = AI_PROV[prov], isAg = prov === 'ag';
-  if (isAg) ui.agDraft = { ...c };
+  const c = aiConfOf(prov), p = AI_PROV[prov];
   const html = `<h2 class="sh">Hubungkan AI</h2>
-    <p class="scope" style="margin-top:-8px">AI yang menghitung kalori dari foto dan menyarankan latihan. ${isAg ? 'Masuk dengan akun Google Antigravity milikmu.' : `Butuh API key ${p.name} milikmu sendiri (${p.cost}).`}</p>
-    <div class="seg pseg aiseg" role="radiogroup" aria-label="AI">${['ag', 'router', 'gemini'].filter(k => AI_PROV[k] && (!AI_PROV[k].hidden || k === prov)).map(k => `<button role="radio" aria-checked="${k === prov}" class="${k === prov ? 'on' : ''}" data-a="aiProv" data-k="${k}">${AI_PROV[k].name}</button>`).join('')}</div>
+    <p class="scope" style="margin-top:-8px">AI yang menghitung kalori dari foto. Butuh API key ${p.name} milikmu sendiri (${p.cost}).</p>
+    <div class="seg pseg aiseg" role="radiogroup" aria-label="AI">${Object.entries(AI_PROV).map(([k, v]) => `<button role="radio" aria-checked="${k === prov}" class="${k === prov ? 'on' : ''}" data-a="aiProv" data-k="${k}">${v.name}</button>`).join('')}</div>
     <ol class="steps-ai">${p.steps.map(s => `<li>${s}</li>`).join('')}</ol>
-    ${isAg ? `<input type="hidden" id="aiKey" value="${esc(c.key)}">
-      <div id="agAcct">${agAcctHtml(c)}</div>
-      ${c.key ? '' : `<button type="button" class="btn pri block" id="agLoginBtn" data-a="agLogin" style="margin-bottom:12px">${I('google')} Login dengan Google (Antigravity)</button>`}
-      <div class="fld" id="agCodeWrap"${IN_APP && c.key ? ' hidden' : ''}><span>URL Callback / Kode OAuth <small>${c.key ? '(isi jika ingin login ulang manual)' : '(tempel setelah login di browser)'}</small></span>
-        <div style="display:flex;gap:8px"><input id="agCode" data-i="agCode" type="text" autocomplete="off" spellcheck="false" placeholder="http://localhost:51121/oauth-callback?code=4/..." style="flex:1">
-          <button type="button" class="btn soft sm" data-a="agPaste" style="flex:none;padding:0 14px">${I('copy')} Tempel</button></div></div>
-      <label class="fld"><span>Proxy CORS <small>(opsional, untuk browser)</small></span><input id="aiUrl" data-i="aiUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${AG_PROXY}" value="${esc(c.url)}"></label>`
-    : `${prov === 'router' ? `<label class="fld"><span>Alamat server</span><input id="aiUrl" data-i="aiUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${ROUTER_URL}" value="${esc(c.url)}"></label>` : ''}
-      <label class="fld"><span>API key ${p.name}</span><input id="aiKey" data-i="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel API key di sini" value="${esc(c.key)}"></label>`}
+    ${prov === 'router' ? `<label class="fld"><span>Alamat server</span><input id="aiUrl" data-i="aiUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${ROUTER_URL}" value="${esc(c.url)}"></label>` : ''}
+    <label class="fld"><span>API key ${p.name}</span><input id="aiKey" data-i="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel API key di sini" value="${esc(c.key)}"></label>
     <div class="fld"><span id="aiMl">Model</span><input type="hidden" id="aiModel" value="${esc(c.model)}">
-      <div class="mlist${c.models.length > 6 ? ' long' : ''}" id="aiModels" role="radiogroup" aria-labelledby="aiMl">${modelOpts(c.models.length ? c.models : isAg ? AG_MODELS_DEF : [c.model], c.model, c.rec, c.ms, !c.key && !c.models.length)}</div>
-      <small class="fhint" id="aiMs" role="status">${c.models.length ? `${c.models.length} model bisa dipakai.` : isAg ? (c.key ? 'Memuat daftar model Antigravity…' : 'Login dengan Google di atas untuk mengaktifkan model Antigravity.') : 'Pilihan model muncul setelah key ditempel.'}</small></div>
-    <p class="scope">${isAg ? 'Token OAuth' : 'Key'} hanya tersimpan di perangkat ini. Foto dikirim langsung ke ${p.who} untuk dianalisis dan tidak disimpan di aplikasi.</p>
+      <div class="mlist${c.models.length > 6 ? ' long' : ''}" id="aiModels" role="radiogroup" aria-labelledby="aiMl">${modelOpts(c.models.length ? c.models : [c.model], c.model, c.rec, c.ms, !c.models.length)}</div>
+      <small class="fhint" id="aiMs" role="status">${c.models.length ? `${c.models.length} model bisa dipakai dengan key ini.` : 'Pilihan model muncul setelah key ditempel.'}</small></div>
+    <p class="scope">Key hanya tersimpan di perangkat ini. Foto dikirim langsung ke ${p.who} untuk dianalisis dan tidak disimpan di aplikasi.</p>
     <p class="ferr" id="aiErr" role="alert"></p>
-    <div class="row2">${c.key ? `<button class="btn danger" data-a="aiForget">${I('trash')} ${isAg ? 'Putuskan akun' : 'Hapus key'}</button>` : '<span></span>'}<button class="btn pri" data-a="aiSave">Tes &amp; simpan</button></div>`;
+    <div class="row2">${c.key ? `<button class="btn danger" data-a="aiForget">${I('trash')} Hapus key</button>` : '<span></span>'}<button class="btn pri" data-a="aiSave">Tes &amp; simpan</button></div>`;
   if (swap) $('#sheet .sheet-body').innerHTML = html; else sheet(html);
-  aiMsFor = ''; ui.aiModels = c.models.length ? c.models : isAg ? AG_MODELS_DEF : []; ui.aiMs = c.ms; ui.aiRec = c.rec;
+  aiMsFor = ''; ui.aiModels = c.models; ui.aiMs = c.ms; ui.aiRec = c.rec;
+  // 9router's list costs nothing (no test calls), so both lists are fetched fresh
   if (c.key) loadAiModels();
 }
-// what the sheet holds now: 9router's or Antigravity's proxy address (as typed, or the default), '' for Gemini
-const aiUrlNow = () => ui.aiProv === 'router' ? cleanUrl($('#aiUrl')?.value) || ROUTER_URL : ui.aiProv === 'ag' ? cleanAgUrl($('#aiUrl')?.value) || AG_PROXY : '';
+// what the sheet holds now: 9router's address (as typed, or the default), '' for Gemini
+const aiUrlNow = () => ui.aiProv === 'router' ? cleanUrl($('#aiUrl')?.value) || ROUTER_URL : '';
 // The models a key can use, best for meal photos first: the recommended one, then Flash (newest
 // first), Flash Lite, Pro. Speech, image, live, embedding and robotics models are left out.
 const AI_SKIP = /tts|image|live|embed|robotics|computer|transcribe|audio|banana|customtools|omni|argon|nano/;
-// gemini-3.5-flash-lite → "Gemini 3.5 Flash Lite"; claude-sonnet-4-5 → "Claude Sonnet 4.5".
-// 9router ids (cc/claude-opus-5-5, gc/gemini-2.5-pro, a combo's own name) stay as its dashboard shows them.
-const modelName = n => /^(gemini|claude)-/.test(n)
-  ? n.replace(/-(preview|latest)$/, '').split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace(/(\d) (\d)(?!\d)/g, '$1.$2')
-  : n;
+// gemini-3.5-flash-lite → "Gemini 3.5 Flash Lite"; preview / latest become a small tag. 9router ids
+// (cc/claude-opus-5-5, gc/gemini-2.5-pro, a combo's own name) stay as its dashboard shows them.
+const modelName = n => !/^gemini-/.test(n) ? n
+  : n.replace(/-(preview|latest)$/, '').replace(/^gemini-/, 'Gemini ').split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
 const modelOpts = (list, cur, rec = AI_MODEL, ms = {}, off) => list.map(n => {
   const t = ms[n], lv = !t ? 0 : t < 2500 ? 3 : t < 5000 ? 2 : 1, on = n === cur;
   // 9router names its models provider/model; a bare name is a combo
-  const tag = ui.aiProv === 'router' && !n.includes('/') ? 'Combo' : /preview/.test(n) ? 'Preview' : /latest/.test(n) ? 'Latest' : /thinking/.test(n) ? 'Thinking' : '';
+  const tag = ui.aiProv === 'router' && !n.includes('/') ? 'Combo' : /preview/.test(n) ? 'Preview' : /latest/.test(n) ? 'Latest' : '';
   const sub = [t ? `<span class="mo-sp l${lv}" aria-hidden="true"><i></i><i></i><i></i></span>${(t / 1000).toFixed(1).replace('.', ',')} dtk · ${['', 'Lambat', 'Sedang', 'Cepat'][lv]}` : '', tag ? `<span class="mo-tag">${tag}</span>` : ''].filter(Boolean).join(' ');
   return `<button type="button" class="mopt${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-a="aiPick" data-m="${esc(n)}"${off ? ' disabled' : ''}>
     <span class="mo-dot" aria-hidden="true"></span><span class="mo-t"><b>${esc(modelName(n))}</b>${sub ? `<small>${sub}</small>` : ''}</span>${n === rec ? '<span class="mo-rec">Disarankan</span>' : ''}</button>`;
@@ -4805,15 +4766,17 @@ let aiMsFor = '', aiMsT = 0;
 async function loadAiModels(force) {
   const prov = ui.aiProv, p = AI_PROV[prov], key = cleanKey($('#aiKey')?.value), url = aiUrlNow(), sig = prov + url + key;
   const sel = $('#aiModel'), box = $('#aiModels'), msg = $('#aiMs');
-  if (!sel || key.length < 15 || (!force && sig === aiMsFor)) return;
+  if (!sel || key.length < 20 || (!force && sig === aiMsFor)) return;
   const say = (t, spin) => { msg.innerHTML = (spin ? '<span class="spin" aria-hidden="true"></span>' : '') + esc(t) };
   aiMsFor = sig; say('Memuat daftar model…', 1);
   const stale = () => cleanKey($('#aiKey')?.value) !== key || aiUrlNow() !== url || ui.aiProv !== prov || !sel.isConnected;
   try {
-    const all = await (prov === 'router' ? routerModels(key, url) : prov === 'ag' ? agModels({ ...(ui.agDraft || aiConfOf('ag')), key, url }) : geminiModels(key));
+    const all = await (prov === 'router' ? routerModels(key, url) : geminiModels(key));
     if (stale()) return;
-    if (!all.length) throw new Error(`Tidak ada model ${p.name} yang tersedia.`);
-    let list = all, ms = prov !== 'gemini' ? { ...ui.aiMs } : {};
+    if (!all.length) throw new Error(`Key ini tidak punya model ${p.name} yang bisa membaca foto.`);
+    let list = all, ms = prov === 'router' ? { ...ui.aiMs } : {};   // 9router: speeds from earlier saves stay
+    // every 9router test call goes on to a real provider and uses its quota, so its list is offered
+    // as the server gives it; Tes & simpan checks the model picked
     if (prov === 'gemini') {
       let done = 0, why = '';
       say(`Mengetes ${all.length} model…`, 1);
@@ -4827,11 +4790,11 @@ async function loadAiModels(force) {
       list = all.filter(n => ms[n]);
       if (!list.length) throw new Error(why || `Belum ada model yang menjawab. Server ${p.name} mungkin sibuk; coba lagi sebentar lagi.`);
     }
-    const rec = list.includes(p.model) && (prov !== 'gemini' || ms[p.model]) ? p.model : prov === 'router' && list.find(n => !n.includes('/')) || list[0];
+    const rec = list.includes(p.model) && (prov === 'router' || ms[p.model]) ? p.model : prov === 'router' && list.find(n => !n.includes('/')) || list[0];
     const cur = list.includes(sel.value) ? sel.value : rec;
     sel.value = cur; box.innerHTML = modelOpts(list, cur, rec, ms); box.classList.toggle('long', list.length > 6);
     Object.assign(ui, { aiModels: list, aiMs: Object.fromEntries(list.filter(n => ms[n]).map(n => [n, Math.round(ms[n])])), aiRec: rec });
-    say(prov === 'gemini' ? `${list.length} dari ${all.length} model menjawab dan bisa dipakai.` : `${list.length} model siap dipakai.`);
+    say(prov === 'router' ? `${list.length} model bisa dipakai dengan key ini.` : `${list.length} dari ${all.length} model menjawab dan bisa dipakai.`);
   } catch (e) { if (aiMsFor === sig) { aiMsFor = ''; say(e.message) } }
 }
 function geminiError(status, j) {
@@ -4945,214 +4908,6 @@ async function routerAsk(parts, { key, url = ROUTER_URL, model, rec }, json = tr
   if (!text && routerMsg(j)) throw new Error(routerError(0, j));
   return text;
 }
-// ---- Antigravity (Google Cloud Code Assist via OAuth 2.0)
-const AG_HOSTS = ['https://daily-cloudcode-pa.googleapis.com', 'https://cloudcode-pa.googleapis.com'];
-const AG_SKIP = /^(chat_|tab_)|image|embed|tts|audio|moderation/i;
-let agDirectFail = false;
-
-function agAuthUrl(redirectUri = AG_REDIRECT) {
-  return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
-    client_id: AG_CLIENT_ID, response_type: 'code', redirect_uri: redirectUri,
-    scope: AG_SCOPES, access_type: 'offline', prompt: 'consent',
-  });
-}
-function parseAgCode(raw) {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  try {
-    const u = new URL(s.startsWith('http') ? s : 'http://localhost/?' + s.replace(/^\?/, ''));
-    if (u.searchParams.get('error')) throw new Error('Login dibatalkan (' + u.searchParams.get('error') + ').');
-    const c = u.searchParams.get('code');
-    if (c) return c.trim();
-  } catch (e) { if (/Login dibatalkan/.test(e.message)) throw e }
-  const m = s.match(/[?&]code=([^&#\s]+)/);
-  if (m) return decodeURIComponent(m[1]).trim();
-  return /^4\/[\w-]+$/.test(s) ? s : '';
-}
-async function agToken(conf = aiConf()) {
-  const s = aiStore(), ag = s.ag || {}, draft = ui.agDraft || {};
-  const refresh = conf.key || draft.key || ag.key;
-  if (!refresh) throw new Error('Antigravity belum login. Buka Pengaturan → AI untuk login.');
-  const access = conf.access || draft.access || ag.access || '', exp = conf.exp || draft.exp || ag.exp || 0;
-  if (access && Date.now() < exp - 60000) return access;
-  let r, j;
-  try {
-    r = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: AG_CLIENT_ID, client_secret: AG_CLIENT_SECRET, refresh_token: refresh, grant_type: 'refresh_token' }),
-    });
-    j = await r.json().catch(() => ({}));
-  } catch { throw new Error('Tidak bisa memperbarui token Antigravity. Periksa koneksi internet.') }
-  if (!r.ok || !j.access_token) throw new Error('Sesi OAuth Antigravity berakhir. Silakan login ulang dengan Google.');
-  const nextExp = Date.now() + ((j.expires_in || 3600) - 60) * 1000;
-  conf.access = j.access_token; conf.exp = nextExp;
-  if (ui.agDraft && ui.agDraft.key === refresh) { ui.agDraft.access = j.access_token; ui.agDraft.exp = nextExp }
-  if (s.ag && s.ag.key === refresh) {
-    s.ag.access = j.access_token; s.ag.exp = nextExp;
-    try { localStorage.setItem(AI_KEY, JSON.stringify(s)) } catch {}
-  }
-  return j.access_token;
-}
-function agError(status, j) {
-  const m = String(typeof j?.error === 'string' ? j.error : j?.error?.message || j?.message || '');
-  if (status === 401) return 'Sesi OAuth Antigravity berakhir. Silakan login ulang dengan Google.';
-  if (status === 403) return 'Akun Google ini belum punya akses Antigravity atau model ini.';
-  if (status === 404) return /Cannot POST|not found/i.test(m) && !/model/i.test(m)
-    ? 'Proxy CORS Antigravity belum aktif di server. Perbarui Cloudflare Worker (docs/9router-cors-worker.js).'
-    : 'Model ini tidak tersedia di Antigravity. Pilih model lain.';
-  if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate/i.test(m)) return 'Kuota Antigravity model ini habis sementara. Pilih model lain atau coba sebentar lagi.';
-  if (status >= 500) return 'Server Antigravity sedang sibuk. Coba lagi sebentar lagi.';
-  return 'Antigravity gagal (' + (m.slice(0, 140) || status) + ').';
-}
-async function agPost(path, token, body, signal, proxyUrl = AG_PROXY) {
-  const payload = JSON.stringify(body || {});
-  if (IN_APP) {
-    try {
-      const n = await native('agFetch', path, token, payload);
-      if (n && n.status) {
-        let j = {}; try { j = JSON.parse(n.body || '{}') } catch {}
-        return [{ ok: n.status >= 200 && n.status < 300, status: n.status }, j];
-      }
-    } catch {}
-  }
-  if (!agDirectFail) {
-    try {
-      for (const host of AG_HOSTS) {
-        const r = await fetch(host + path, { method: 'POST', signal, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: payload });
-        const j = await r.json().catch(() => ({}));
-        if (r.status < 500 && r.status !== 404) return [r, j];
-      }
-    } catch (e) { if (e?.name === 'AbortError') throw e; agDirectFail = true }
-  }
-  const url = (cleanAgUrl(proxyUrl) || AG_PROXY) + path;
-  const r = await fetch(url, { method: 'POST', signal, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: payload });
-  return [r, await r.json().catch(() => ({}))];
-}
-async function agStream(path, token, body, signal, proxyUrl = AG_PROXY) {
-  const payload = JSON.stringify(body || {});
-  if (!agDirectFail) {
-    try {
-      for (const host of AG_HOSTS) {
-        const r = await fetch(host + path, { method: 'POST', signal, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: payload });
-        if (r.ok) return [r, null];
-        const j = await r.json().catch(() => ({}));
-        if (r.status < 500 && r.status !== 404) return [r, j];
-      }
-    } catch (e) { if (e?.name === 'AbortError') throw e; agDirectFail = true }
-  }
-  try {
-    const url = (cleanAgUrl(proxyUrl) || AG_PROXY) + path;
-    const r = await fetch(url, { method: 'POST', signal, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: payload });
-    return [r, r.ok ? null : await r.json().catch(() => ({}))];
-  } catch (e) {
-    if (e?.name === 'AbortError' || !IN_APP) throw e;
-    const [r, j] = await agPost('/v1internal:generateContent', token, body, signal, proxyUrl);
-    return [new Response(JSON.stringify(j), { status: r.status || 200, headers: { 'content-type': 'application/json' } }), r.ok ? null : j];
-  }
-}
-async function agDiscoverProject(token, proxyUrl = AG_PROXY) {
-  const meta = { ideType: 'IDE_UNSPECIFIED', platform: 'PLATFORM_UNSPECIFIED', pluginType: 'GEMINI' };
-  try {
-    const [r, j] = await agPost('/v1internal:loadCodeAssist', token, { metadata: meta }, undefined, proxyUrl);
-    if (r.ok && j) {
-      const p = j.cloudaicompanionProject;
-      if (typeof p === 'string' && p) return p;
-      if (p?.id) return p.id;
-      const tier = asList(j.allowedTiers).find(t => t.isDefault)?.id || asList(j.allowedTiers)[0]?.id || 'free-tier';
-      const [r2, j2] = await agPost('/v1internal:onboardUser', token, { tierId: tier, metadata: meta }, undefined, proxyUrl);
-      const p2 = j2?.response?.cloudaicompanionProject || j2?.cloudaicompanionProject;
-      if (typeof p2 === 'string' && p2) return p2;
-      if (p2?.id) return p2.id;
-    }
-  } catch {}
-  return AG_PROJECT;
-}
-async function agExchange(code, redirectUri = AG_REDIRECT) {
-  let r, j;
-  try {
-    r = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: AG_CLIENT_ID, client_secret: AG_CLIENT_SECRET, code, grant_type: 'authorization_code', redirect_uri: redirectUri }),
-    });
-    j = await r.json().catch(() => ({}));
-  } catch { throw new Error('Tidak bisa menghubungi Google OAuth. Periksa koneksi internet.') }
-  if (!r.ok || !j.access_token) throw new Error(j.error_description || 'Kode OAuth tidak valid atau sudah kedaluwarsa. Klik Login dengan Google lagi.');
-  const access = j.access_token, key = j.refresh_token || access, exp = Date.now() + ((j.expires_in || 3600) - 60) * 1000;
-  let email = '';
-  try {
-    const ur = await fetch('https://www.googleapis.com/oauth2/v1/userinfo?alt=json', { headers: { Authorization: 'Bearer ' + access } });
-    if (ur.ok) email = (await ur.json().catch(() => ({}))).email || '';
-  } catch {}
-  const url = aiUrlNow() || AG_PROXY;
-  const project = await agDiscoverProject(access, url);
-  const s = aiStore(), prev = s.ag || {};
-  const next = { ...prev, key, access, exp, email: email || prev.email || '', project, url, model: $('#aiModel')?.value || prev.model || AG_MODEL };
-  ui.agDraft = next;
-  try { localStorage.setItem(AI_KEY, JSON.stringify({ ...s, use: 'ag', ag: next })) } catch {}
-  const kEl = $('#aiKey'); if (kEl) kEl.value = key;
-  const aEl = $('#agAcct'); if (aEl) aEl.innerHTML = agAcctHtml(next);
-  const bEl = $('#agLoginBtn'); if (bEl) bEl.remove();
-  const cEl = $('#agCode'); if (cEl) cEl.value = '';
-  toast(email ? `Login Antigravity: ${email}` : 'Login Antigravity berhasil');
-  await loadAiModels(true);
-}
-async function agModels(conf) {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
-  try {
-    const token = await agToken(conf);
-    const [r, j] = await agPost('/v1internal:fetchAvailableModels', token, {}, ctl.signal, conf.url);
-    if (!r.ok) {
-      if (r.status === 401 || r.status === 403) throw new Error(agError(r.status, j));
-      return AG_MODELS_DEF;
-    }
-    const keys = Object.keys(j?.models || {}).filter(n => !AG_SKIP.test(n));
-    if (!keys.length) return AG_MODELS_DEF;
-    const rank = n => n === AG_MODEL ? 0 : /^gemini-3.*flash/.test(n) ? 1 : /^gemini-2\.5-flash$/.test(n) ? 2 : /^gemini-/.test(n) ? 3 : /^claude-/.test(n) ? 4 : 5;
-    return keys.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  } catch (e) {
-    if (/Sesi OAuth|belum login|akses/.test(e.message)) throw e;
-    return AG_MODELS_DEF;
-  } finally { clearTimeout(timer) }
-}
-const agParts = parts => asList(parts).map(p => p.inline_data
-  ? { inlineData: { mimeType: p.inline_data.mime_type || 'image/jpeg', data: p.inline_data.data } }
-  : p);
-async function agCall(conf, model, parts, json, signal) {
-  const token = await agToken(conf);
-  const project = conf.project || ui.agDraft?.project || (conf.project = await agDiscoverProject(token, conf.url));
-  const contents = [{ role: 'user', parts: agParts(parts) }];
-  const isClaude = /claude/i.test(model);
-  const call = async extras => {
-    const request = { contents };
-    if (json) request.systemInstruction = { role: 'user', parts: [{ text: 'Balas hanya dengan satu objek JSON yang valid, tanpa teks lain.' }] };
-    if (extras) {
-      request.generationConfig = json && !isClaude
-        ? { responseMimeType: 'application/json', temperature: .2 }
-        : { temperature: json ? .2 : 0, maxOutputTokens: json ? 4096 : 512 };
-    }
-    const body = { project, model, requestId: 'agent-' + uid(), userAgent: 'antigravity', requestType: 'agent', request };
-    return agPost('/v1internal:generateContent', token, body, signal, conf.url);
-  };
-  const out = await call(true);
-  return out[0].status === 400 ? call(false) : out;
-}
-async function agAsk(parts, conf = aiConf(), json = true, timeoutMs = 90000) {
-  if (!navigator.onLine) throw new Error('Tidak ada koneksi internet.');
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
-  const model = conf.model || AG_MODEL, backups = [model, conf.rec, 'gemini-3.7-flash'].filter((v, i, a) => v && a.indexOf(v) === i);
-  let res, j;
-  try {
-    for (const m of backups) {
-      [res, j] = await agCall(conf, m, parts, json, ctl.signal);
-      if (res.status !== 429 && res.status < 500) break;
-    }
-  } catch (e) {
-    throw new Error(e && e.name === 'AbortError' ? `Antigravity tidak menjawab dalam ${Math.round(timeoutMs / 1000)} detik. Coba lagi, atau pilih model Flash.` : `Tidak bisa menghubungi Antigravity. (${e && e.message || e})`);
-  } finally { clearTimeout(timer) }
-  if (!res.ok) throw new Error(agError(res.status, j));
-  const rj = j?.response || j;
-  return (rj?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(x => x.text || '').join('');
-}
 // the AI saved in Pengaturan, or the one being tested there
 // Some models write their reasoning into the answer, between thinking tags. It is not part of the answer:
 // a closed block is cut out, and while one is still open (the answer is streaming in) everything after it waits.
@@ -5164,7 +4919,7 @@ function noThink(t, done) {
   const raw = String(t ?? ''), out = raw.replace(THINK_BLOCK, '').replace(THINK_OPEN, '').replace(/^\s+/, '');
   return out || !done ? out : raw.replace(new RegExp(THINK_TAG, 'gi'), '').trim();
 }
-const askAi = (parts, conf = aiConf(), json = true, timeoutMs = 90000) => (conf.prov === 'router' ? routerAsk : conf.prov === 'ag' ? agAsk : gemini)(parts, conf, json, timeoutMs).then(t => typeof t === 'string' ? noThink(t, true) : t);
+const askAi = (parts, conf = aiConf(), json = true, timeoutMs = 90000) => (conf.prov === 'router' ? routerAsk : gemini)(parts, conf, json, timeoutMs).then(t => typeof t === 'string' ? noThink(t, true) : t);
 const MEAL_PROMPT = `Kamu ahli gizi. Perkirakan makanan dan minuman pada foto atau deskripsi untuk porsi yang terlihat/disebut.
 Balas HANYA dengan JSON berbentuk:
 {"name": "nama hidangan singkat dalam bahasa Indonesia",
@@ -5375,25 +5130,7 @@ async function routerOpen(c, model, chat, signal) {
   if (r.status === 400 && /temperature/i.test(routerMsg(j))) { r = await go(false); j = r.ok ? null : await routerRead(r) }
   return [r, j];
 }
-async function agOpen(c, model, chat, signal) {
-  const token = await agToken(c);
-  const project = c.project || ui.agDraft?.project || (c.project = await agDiscoverProject(token, c.url));
-  const contents = chat.turns.map(t => ({ role: t.role === 'model' ? 'model' : 'user', parts: agParts(t.parts) }));
-  const go = extras => {
-    const request = {
-      systemInstruction: { role: 'user', parts: [{ text: chat.system }] },
-      contents,
-      ...(extras ? { generationConfig: { temperature: .7, maxOutputTokens: 8192 } } : {}),
-    };
-    const body = { project, model, requestId: 'agent-' + uid(), userAgent: 'antigravity', requestType: 'agent', request };
-    return agStream('/v1internal:streamGenerateContent?alt=sse', token, body, signal, c.url);
-  };
-  let [r, j] = await go(true);
-  if (r.status === 400) [r, j] = await go(false);
-  return [r, j];
-}
-const geminiPick = j => { if (j.error) throw new Error(geminiError(500, j)); return ((j.response || j).candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('') };
-const agPick = j => { if (j?.error) throw new Error(agError(500, j)); return ((j?.response || j)?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('') };
+const geminiPick = j => { if (j.error) throw new Error(geminiError(500, j)); return (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('') };
 const routerPick = j => { if (j.error) throw new Error(routerError(500, j)); const c = j.choices?.[0]; return c?.delta?.content || (typeof c?.message?.content === 'string' ? c.message.content : '') };
 async function sseRead(res, pick, onText) {
   // a server that answers in one piece instead of streaming is read whole
@@ -5416,29 +5153,24 @@ async function sseRead(res, pick, onText) {
 }
 async function chatAi(chat, onText, signal, c = aiConf()) {
   if (!navigator.onLine) throw new Error('Tidak ada koneksi internet.');
-  const prov = c.prov, who = AI_PROV[prov].name;
-  const openFn = prov === 'router' ? routerOpen : prov === 'ag' ? agOpen : geminiOpen;
-  const pickFn = prov === 'router' ? routerPick : prov === 'ag' ? agPick : geminiPick;
-  const errFn = prov === 'router' ? routerError : prov === 'ag' ? agError : geminiError;
-  const models = [...new Set(prov === 'gemini' ? [c.model, ...AI_BACKUP] : prov === 'ag' ? [c.model, c.rec, 'gemini-2.5-flash'] : [c.model, c.rec])].filter(Boolean);
+  const g = c.prov !== 'router', who = AI_PROV[c.prov].name;
   // a connection that drops (a tunnel blinks, the phone switches networks) is tried once more
-  const open = async m => { for (let n = 0; ; n++) { try { return await openFn(c, m, chat, signal) } catch (e) { if (e?.name === 'AbortError' || n) throw e; await new Promise(r => setTimeout(r, 1500)) } } };
+  const open = async m => { for (let n = 0; ; n++) { try { return await (g ? geminiOpen : routerOpen)(c, m, chat, signal) } catch (e) { if (e?.name === 'AbortError' || n) throw e; await new Promise(r => setTimeout(r, 1500)) } } };
   let first = null;
-  for (const m of models) {
+  for (const m of [...new Set(g ? [c.model, ...AI_BACKUP] : [c.model, c.rec])].filter(Boolean)) {
     let r, j;
     try { [r, j] = await open(m) }
-    catch (e) { if (e?.name === 'AbortError') throw e; throw new Error(`Tidak bisa menghubungi ${who}. Periksa ${prov === 'gemini' ? '' : 'alamat server dan '}koneksi internet. (${e?.message || e})`) }
+    catch (e) { if (e?.name === 'AbortError') throw e; throw new Error(`Tidak bisa menghubungi ${who}. Periksa ${g ? '' : 'alamat server dan '}koneksi internet. (${e?.message || e})`) }
     if (r.ok) {
-      const { text, last } = await sseRead(r, pickFn, onText);
-      const lr = last?.response || last;
-      const no = lr?.promptFeedback?.blockReason || /SAFETY|PROHIBITED|BLOCKLIST/.test(lr?.candidates?.[0]?.finishReason || '') || last?.choices?.[0]?.finish_reason === 'content_filter';
+      const { text, last } = await sseRead(r, g ? geminiPick : routerPick, onText);
+      const no = last?.promptFeedback?.blockReason || /SAFETY|PROHIBITED|BLOCKLIST/.test(last?.candidates?.[0]?.finishReason || '') || last?.choices?.[0]?.finish_reason === 'content_filter';
       if (!text && no) throw new Error('AI tidak mau menjawab permintaan ini. Coba dengan kata-kata atau foto lain.');
       return text;
     }
     first ||= [r.status, j];
     if (r.status !== 429 && r.status < 500) break;
   }
-  throw new Error(errFn(...first));
+  throw new Error((g ? geminiError : routerError)(...first));
 }
 
 // ---- the answer on screen: Markdown, machine buttons, and the program / meal cards
@@ -6997,59 +6729,22 @@ const A = {
     openMealReview();
   },
   aiProv: el => { if (el.dataset.k !== ui.aiProv) openAiSetup(null, el.dataset.k, true) },
-  agLogin: async el => {
-    const err = $('#aiErr'); if (err) err.textContent = '';
-    if (IN_APP) {
-      busy(el, true);
-      try {
-        const r = await native('agOAuth', AG_CLIENT_ID, AG_SCOPES);
-        if (r?.code) { await agExchange(r.code, r.redirectUri || AG_REDIRECT); return }
-        if (r?.error) { if (err) err.textContent = r.error; return }
-      } catch (e) { if (err) err.textContent = e.message || String(e); return }
-      finally { if (el?.isConnected) busy(el, false) }
-    }
-    window.open(agAuthUrl(), '_blank', 'noopener');
-    const wrap = $('#agCodeWrap'); if (wrap) wrap.hidden = false;
-    const inp = $('#agCode'); if (inp) inp.focus();
-    const ms = $('#aiMs'); if (ms) ms.textContent = 'Setelah setuju di tab Google, salin seluruh URL localhost dari address bar lalu ketuk Tempel.';
-  },
-  agPaste: async el => {
-    const err = $('#aiErr'), inp = $('#agCode'); if (err) err.textContent = '';
-    let txt = '';
-    try { txt = await navigator.clipboard.readText() } catch {}
-    if (txt && inp) inp.value = txt;
-    const raw = (txt || inp?.value || '').trim();
-    if (!raw) { if (err) err.textContent = 'Tempel URL callback localhost atau kode OAuth di kolom di atas.'; inp?.focus(); return }
-    let code = '';
-    try { code = parseAgCode(raw) } catch (e) { if (err) err.textContent = e.message; return }
-    if (!code) { if (err) err.textContent = 'URL atau kode OAuth tidak ditemukan. Salin seluruh URL http://localhost:51121/... dari address bar.'; return }
-    busy(el, true);
-    try { await agExchange(code) } catch (e) { if (err) err.textContent = e.message } finally { if (el?.isConnected) busy(el, false) }
-  },
   aiSave: async el => {
-    const prov = ui.aiProv, p = AI_PROV[prov], url = aiUrlNow(), err = $('#aiErr');
-    if (prov === 'router' && $('#aiUrl')?.value.trim() && !cleanUrl($('#aiUrl').value)) { err.textContent = 'Alamat server tidak valid. Contoh: ' + ROUTER_URL; return }
-    if (prov === 'ag' && $('#aiUrl')?.value.trim() && !cleanAgUrl($('#aiUrl').value)) { err.textContent = 'Alamat proxy tidak valid. Contoh: ' + AG_PROXY; return }
+    const prov = ui.aiProv, p = AI_PROV[prov], key = cleanKey($('#aiKey').value), url = aiUrlNow(), sig = prov + url + key, err = $('#aiErr');
+    if (prov === 'router' && $('#aiUrl').value.trim() && !cleanUrl($('#aiUrl').value)) { err.textContent = 'Alamat server tidak valid. Contoh: ' + ROUTER_URL; return }
+    if (key.length < 20) { err.textContent = `Key terlalu pendek. Salin ulang seluruh key dari ${p.site}.`; return }
     busy(el, true); err.textContent = '';
     try {
-      if (prov === 'ag' && $('#agCode')?.value.trim()) {
-        const code = parseAgCode($('#agCode').value);
-        if (!code) throw new Error('URL atau kode OAuth belum lengkap. Salin seluruh URL http://localhost:51121/... dari address bar.');
-        await agExchange(code);
-      }
-      const key = cleanKey($('#aiKey')?.value), sig = prov + url + key;
-      if (key.length < 15) throw new Error(prov === 'ag' ? 'Login dengan Google dulu, lalu tempel URL callback-nya di atas.' : `Key terlalu pendek. Salin ulang seluruh key dari ${p.site}.`);
       if (sig !== aiMsFor) await loadAiModels(true);
       const model = $('#aiModel').value || p.model, t0 = performance.now();
-      const conf = prov === 'ag' ? { ...(ui.agDraft || aiConfOf('ag')), prov, key, url, model } : { prov, key, url, model };
-      await askAi([{ text: 'Balas hanya: OK' }], conf, false, 30000);
-      if (prov !== 'gemini' && sig === aiMsFor) ui.aiMs = { ...ui.aiMs, [model]: Math.round(performance.now() - t0) };
+      await askAi([{ text: 'Balas hanya: OK' }], { prov, key, url, model }, false, 30000);
+      // 9router's list is not tested one by one; the model just tested shows its speed
+      if (prov === 'router' && sig === aiMsFor) ui.aiMs = { ...ui.aiMs, [model]: Math.round(performance.now() - t0) };
+      // the provider saved last is the one in use; the other one's key stays for switching back
       const s = aiStore(), c = sig === aiMsFor ? { key, model, models: ui.aiModels, ms: ui.aiMs, rec: ui.aiRec } : { key, model };
       if (prov === 'router') c.url = url;
-      if (prov === 'ag') Object.assign(c, { access: conf.access || ui.agDraft?.access || s.ag?.access || '', exp: conf.exp || ui.agDraft?.exp || s.ag?.exp || 0, email: conf.email || ui.agDraft?.email || s.ag?.email || '', project: conf.project || ui.agDraft?.project || s.ag?.project || AG_PROJECT, url });
-      delete s.claude;
-      const next = prov === 'router' ? { ...s, use: 'router', router: c } : prov === 'ag' ? { ...s, use: 'ag', ag: c } : { ...c, use: 'gemini', router: s.router, ag: s.ag };
-      localStorage.setItem(AI_KEY, JSON.stringify(next));
+      delete s.claude;   // the direct Claude option of before
+      localStorage.setItem(AI_KEY, JSON.stringify(prov === 'router' ? { ...s, use: 'router', router: c } : { ...c, use: 'gemini', router: s.router }));
       const then = ui.aiThen; closeSheet(); toast(`${p.name} terhubung`); render();
       if (chatOpen()) { chatList(); chatBar() }
       if (then === 'cam') setTimeout(() => $('#mealCam').click(), 250);
@@ -7063,17 +6758,11 @@ const A = {
     document.querySelectorAll('#aiModels .mopt').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-checked', on) });
   },
   aiForget: async () => {
-    const prov = ui.aiProv, s = aiStore();
-    const other = ['gemini', 'ag', 'router'].find(k => k !== prov && aiConfOf(k, s).key) || '';
-    const isAg = prov === 'ag';
-    if (!(await ask({ title: isAg ? 'Putuskan akun Antigravity?' : `Hapus API key ${AI_PROV[prov].name}?`, msg: other ? `${AI_PROV[other].name} dipakai sebagai gantinya.` : 'Fitur AI berhenti sampai dihubungkan lagi.', ok: isAg ? 'Putuskan' : 'Hapus' }))) return;
-    if (prov === 'router') delete s.router;
-    else if (prov === 'ag') { delete s.ag; ui.agDraft = null }
-    else { delete s.key; delete s.model; delete s.models; delete s.ms; delete s.rec }
-    delete s.claude;
-    if (other) localStorage.setItem(AI_KEY, JSON.stringify({ ...s, use: other }));
+    const prov = ui.aiProv, other = prov === 'router' ? 'gemini' : 'router', s = aiStore(), keep = aiConfOf(other, s).key;
+    if (!(await ask({ title: `Hapus API key ${AI_PROV[prov].name}?`, msg: keep ? `${AI_PROV[other].name} dipakai sebagai gantinya.` : 'Fitur AI berhenti sampai key dipasang lagi.', ok: 'Hapus' }))) return;
+    if (keep) localStorage.setItem(AI_KEY, JSON.stringify({ ...(prov === 'router' ? { ...s, router: undefined, claude: undefined } : { router: s.router }), use: other }));
     else localStorage.removeItem(AI_KEY);
-    closeSheet(); toast(isAg ? 'Akun Antigravity diputuskan' : 'API key dihapus'); render();
+    closeSheet(); toast('API key dihapus'); render();
     if (chatOpen()) { chatList(); chatBar() }
   },
   profile: openProfile,
@@ -7262,18 +6951,6 @@ document.addEventListener('input', e => {
   else if (k === 'prof') { ui.prof[el.dataset.k] = el.value; ui.prof.ai = null; $('#pfErr').textContent = ''; profRefresh() }
   else if (k === 'chatQ') { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px'; chatBar() }
   else if (k === 'aiKey' || k === 'aiUrl') { $('#aiErr').textContent = ''; clearTimeout(aiMsT); aiMsT = setTimeout(loadAiModels, 500) }
-  else if (k === 'agCode') {
-    $('#aiErr').textContent = '';
-    clearTimeout(aiMsT);
-    aiMsT = setTimeout(async () => {
-      let code = '';
-      try { code = parseAgCode(el.value) } catch (err) { $('#aiErr').textContent = err.message; return }
-      if (code) {
-        const ms = $('#aiMs'); if (ms) ms.innerHTML = '<span class="spin" aria-hidden="true"></span>Menghubungkan akun Google Antigravity…';
-        try { await agExchange(code) } catch (err) { $('#aiErr').textContent = err.message; if (ms) ms.textContent = 'Gagal menukar kode OAuth.' }
-      }
-    }, 300);
-  }
   else if (k.startsWith('auth')) { el.removeAttribute('aria-invalid'); if (k === 'authEmail') ui.authEmail = el.value; const er = $('#authErr'); if (er) er.textContent = '' }
   else if (k === 'ap') {
     const f = el.dataset.k; ui.appDraft[f] = el.value;
