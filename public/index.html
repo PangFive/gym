@@ -4995,11 +4995,12 @@ async function agToken(conf = aiConf()) {
 }
 function agError(status, j) {
   const m = String(typeof j?.error === 'string' ? j.error : j?.error?.message || j?.message || '');
-  if (status === 401) return 'Sesi OAuth Antigravity berakhir. Silakan login ulang dengan Google.';
-  if (status === 403) return 'Akun Google ini belum punya akses Antigravity atau model ini.';
+  const det = m ? ' — ' + m.slice(0, 200) : '';
+  if (status === 401) return 'Sesi OAuth Antigravity berakhir. Silakan login ulang dengan Google.' + det;
+  if (status === 403) return 'Akun Google ini belum punya akses Antigravity atau model ini.' + det;
   if (status === 404) return /Cannot POST|not found/i.test(m) && !/model/i.test(m)
     ? 'Proxy CORS Antigravity belum aktif di server. Perbarui Cloudflare Worker (docs/9router-cors-worker.js).'
-    : 'Model ini tidak tersedia di Antigravity. Pilih model lain.';
+    : 'Model ini tidak tersedia di Antigravity. Pilih model lain.' + det;
   if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate/i.test(m)) return 'Kuota Antigravity model ini habis sementara. Pilih model lain atau coba sebentar lagi.';
   if (status >= 500) return 'Server Antigravity sedang sibuk. Coba lagi sebentar lagi.';
   return 'Antigravity gagal (' + (m.slice(0, 140) || status) + ').';
