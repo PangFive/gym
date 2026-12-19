@@ -986,6 +986,7 @@ body.navless.resting #app{padding-bottom:calc(140px + env(safe-area-inset-bottom
 .mo-sp.l3 i{background:#1f9d6b}.mo-sp.l2 i:nth-child(-n+2){background:#e0a21a}.mo-sp.l1 i:nth-child(1){background:#e5683d}
 .mo-rec{flex:none;font-size:11.5px;font-weight:800;color:var(--acc-2);background:var(--acc-soft);padding:5px 9px;border-radius:999px}
 .mo-tag{font-size:11px;font-weight:700;color:var(--faint);border:1px solid rgba(24,32,47,.12);padding:1px 6px;border-radius:6px}
+.mo-st{color:var(--faint)}
 .fld input[aria-invalid="true"]{border-color:#e5392d;box-shadow:0 0 0 3px rgba(229,57,45,.12)}
 .fld .ta{margin:0;min-height:88px}
 .ferr{margin:0 4px 12px;color:#c2410c;font-size:13.5px;font-weight:600;line-height:1.45}
@@ -4703,34 +4704,59 @@ function openAiSetup(then, prov = aiConf().prov, swap) {
 }
 // what the sheet holds now: 9router's address (as typed, or the default), '' for Gemini
 const aiUrlNow = () => ui.aiProv === 'router' ? cleanUrl($('#aiUrl')?.value) || ROUTER_URL : '';
-// The models a key can use, best for meal photos first: the recommended one, then Flash (newest
-// first), Flash Lite, Pro. Speech, image, live, embedding and robotics models are left out.
-const AI_SKIP = /tts|image|live|embed|robotics|computer|transcribe|audio|banana|customtools|omni|argon|nano/;
-// gemini-3.5-flash-lite → "Gemini 3.5 Flash Lite"; preview / latest become a small tag. 9router ids
-// (cc/claude-opus-5-5, gc/gemini-2.5-pro, a combo's own name) stay as its dashboard shows them.
-const modelName = n => !/^gemini-/.test(n) ? n
-  : n.replace(/-(preview|latest)$/, '').replace(/^gemini-/, 'Gemini ').split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
-const modelOpts = (list, cur, rec = AI_MODEL, ms = {}, off) => list.map(n => {
-  const t = ms[n], lv = !t ? 0 : t < 2500 ? 3 : t < 5000 ? 2 : 1, on = n === cur;
+// All text/chat models a key can use (best for meal photos first: recommended, Flash, Flash Lite,
+// Pro, then other generateContent models like Gemma). Non-text models (speech, image, video, live,
+// embedding, robotics) are left out.
+const AI_SKIP = /tts|image|imagen|veo|lyria|live|embed|robotics|computer|transcribe|audio|banana|aqa/i;
+// gemini-3.5-flash-lite → "Gemini 3.5 Flash Lite"; gemma-3-27b-it → "Gemma 3 27b It"; preview / latest
+// become a small tag. 9router ids (cc/claude-opus-5-5, gc/gemini-2.5-pro, a combo's own name) stay as its dashboard shows them.
+const modelName = n => /^(gemini|gemma)-/.test(n)
+  ? n.replace(/-(preview|latest)$/, '').split('-').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ').replace(/(\d) (\d)(?=\s|$)/g, '$1.$2')
+  : n;
+const modelSub = (n, ms = {}, fail = {}) => {
+  const t = ms[n], lv = !t ? 0 : t < 2500 ? 3 : t < 5000 ? 2 : 1, f = !t ? fail[n] : '';
   // 9router names its models provider/model; a bare name is a combo
-  const tag = ui.aiProv === 'router' && !n.includes('/') ? 'Combo' : /preview/.test(n) ? 'Preview' : /latest/.test(n) ? 'Latest' : '';
-  const sub = [t ? `<span class="mo-sp l${lv}" aria-hidden="true"><i></i><i></i><i></i></span>${(t / 1000).toFixed(1).replace('.', ',')} dtk · ${['', 'Lambat', 'Sedang', 'Cepat'][lv]}` : '', tag ? `<span class="mo-tag">${tag}</span>` : ''].filter(Boolean).join(' ');
+  const tag = ui.aiProv === 'router' && !n.includes('/') ? 'Combo' : /preview/.test(n) ? 'Preview' : /latest/.test(n) ? 'Latest' : /thinking/.test(n) ? 'Thinking' : '';
+  const sp = t ? `<span class="mo-sp l${lv}" aria-hidden="true"><i></i><i></i><i></i></span>${(t / 1000).toFixed(1).replace('.', ',')} dtk · ${['', 'Lambat', 'Sedang', 'Cepat'][lv]}`
+    : f === 'limit' ? '<span class="mo-st">Limit sementara</span>'
+    : f === 'slow' ? '<span class="mo-st">&gt;15 dtk</span>'
+    : f ? '<span class="mo-st">Belum menjawab</span>' : '';
+  return [sp, tag ? `<span class="mo-tag">${tag}</span>` : ''].filter(Boolean).join(' ');
+};
+const modelOpts = (list, cur, rec = AI_MODEL, ms = {}, off, fail = {}) => list.map(n => {
+  const on = n === cur, sub = modelSub(n, ms, fail);
   return `<button type="button" class="mopt${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-a="aiPick" data-m="${esc(n)}"${off ? ' disabled' : ''}>
     <span class="mo-dot" aria-hidden="true"></span><span class="mo-t"><b>${esc(modelName(n))}</b>${sub ? `<small>${sub}</small>` : ''}</span>${n === rec ? '<span class="mo-rec">Disarankan</span>' : ''}</button>`;
 }).join('');
+function setModelSub(box, n, ms, fail) {
+  const b = [...box.querySelectorAll('.mopt')].find(x => x.dataset.m === n); if (!b) return;
+  const sub = modelSub(n, ms, fail), t = b.querySelector('.mo-t');
+  let sm = t.querySelector('small');
+  if (sub) { if (!sm) { sm = document.createElement('small'); t.appendChild(sm) } sm.innerHTML = sub }
+  else if (sm) sm.remove();
+}
 async function geminiModels(key) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
-  let res, j;
+  let raw = [], token = '';
   try {
-    res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key }, signal: ctl.signal });
-    j = await res.json().catch(() => ({}));
-  } catch (e) { throw new Error(e && e.name === 'AbortError' ? 'Daftar model tidak termuat. Coba lagi.' : 'Tidak bisa menghubungi Gemini. Periksa koneksi internet.') }
-  finally { clearTimeout(timer) }
-  if (!res.ok) throw new Error(geminiError(res.status, j));
-  const ver = n => +(n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0;
-  const rank = n => n === AI_MODEL ? 0 : /pro/.test(n) ? 3 : /lite/.test(n) ? 2 : 1;
-  return asList(j.models).filter(m => asList(m.supportedGenerationMethods).includes('generateContent'))
-    .map(m => String(m.name || '').replace(/^models\//, '')).filter(n => /^gemini-/.test(n) && !AI_SKIP.test(n))
+    for (let i = 0; i < 5; i++) {
+      const u = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+      const res = await fetch(u, { headers: { 'x-goog-api-key': key }, signal: ctl.signal });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(geminiError(res.status, j));
+      raw.push(...asList(j.models));
+      token = j.nextPageToken || '';
+      if (!token) break;
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('Daftar model tidak termuat. Coba lagi.');
+    if (e instanceof TypeError) throw new Error('Tidak bisa menghubungi Gemini. Periksa koneksi internet.');
+    throw e;
+  } finally { clearTimeout(timer) }
+  const ver = n => +(n.match(/(?:gemini|gemma)-(\d+(?:\.\d+)?)/) || [])[1] || 0;
+  const rank = n => n === AI_MODEL ? 0 : !/^gemini-/.test(n) ? 4 : /pro/.test(n) ? 3 : /lite/.test(n) ? 2 : 1;
+  return [...new Set(raw.filter(m => asList(m.supportedGenerationMethods).includes('generateContent'))
+    .map(m => String(m.name || '').replace(/^models\//, '')).filter(n => n && !AI_SKIP.test(n)))]
     .sort((a, b) => rank(a) - rank(b) || /latest|preview/.test(a) - /latest|preview/.test(b) || ver(b) - ver(a) || a.localeCompare(b));
 }
 // 9router lists every model of the providers connected to it. Those that read photos are offered
@@ -4752,15 +4778,16 @@ async function routerModels(key, url) {
   const rank = n => n === ROUTER_MODEL ? 0 : n.includes('/') ? 2 : 1;
   return [...new Set(all.filter(m => !told || m.capabilities?.vision === true).map(m => m.id))].sort((a, b) => rank(a) - rank(b));
 }
-// Google lists models a key cannot really use (retired for new users, or thinking for over a
-// minute), so each one gets a tiny test call and only those that answer in time are offered.
-// A refusal for the whole key (wrong key, no quota) comes back as the reason.
+// Each Gemini model gets a tiny speed test, but none are dropped: slow or rate-limited models
+// stay in the list so the user can still pick any model their key lists.
 async function probeModel(key, model) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000), t0 = performance.now();
   try {
     const [res, j] = await geminiCall(key, model, [{ text: 'Balas hanya: OK' }], false, ctl.signal);
-    return res.ok ? [performance.now() - t0] : [0, [400, 401, 403, 429].includes(res.status) ? geminiError(res.status, j) : ''];
-  } catch { return [0] } finally { clearTimeout(timer) }
+    if (res.ok) return [performance.now() - t0, '', ''];
+    const lim = res.status === 429 || j?.error?.status === 'RESOURCE_EXHAUSTED';
+    return [0, [400, 401, 403, 429].includes(res.status) ? geminiError(res.status, j) : '', lim ? 'limit' : 'err'];
+  } catch (e) { return [0, '', e?.name === 'AbortError' ? 'slow' : 'err'] } finally { clearTimeout(timer) }
 }
 let aiMsFor = '', aiMsT = 0;
 async function loadAiModels(force) {
@@ -4774,27 +4801,39 @@ async function loadAiModels(force) {
     const all = await (prov === 'router' ? routerModels(key, url) : geminiModels(key));
     if (stale()) return;
     if (!all.length) throw new Error(`Key ini tidak punya model ${p.name} yang bisa membaca foto.`);
-    let list = all, ms = prov === 'router' ? { ...ui.aiMs } : {};   // 9router: speeds from earlier saves stay
-    // every 9router test call goes on to a real provider and uses its quota, so its list is offered
-    // as the server gives it; Tes & simpan checks the model picked
-    if (prov === 'gemini') {
-      let done = 0, why = '';
-      say(`Mengetes ${all.length} model…`, 1);
-      ms = Object.fromEntries(await Promise.all(all.map(async n => {
-        const [t, e] = await probeModel(key, n);
-        why ||= e;
-        if (!stale()) say(`Mengetes model… ${++done}/${all.length}`, 1);
-        return [n, t];
-      })));
-      if (stale()) return;
-      list = all.filter(n => ms[n]);
-      if (!list.length) throw new Error(why || `Belum ada model yang menjawab. Server ${p.name} mungkin sibuk; coba lagi sebentar lagi.`);
-    }
-    const rec = list.includes(p.model) && (prov === 'router' || ms[p.model]) ? p.model : prov === 'router' && list.find(n => !n.includes('/')) || list[0];
+    const list = all, ms = Object.fromEntries(list.filter(n => ui.aiMs?.[n]).map(n => [n, ui.aiMs[n]])), fail = {};
+    let rec = list.includes(p.model) ? p.model : prov === 'router' && list.find(n => !n.includes('/')) || list[0];
     const cur = list.includes(sel.value) ? sel.value : rec;
     sel.value = cur; box.innerHTML = modelOpts(list, cur, rec, ms); box.classList.toggle('long', list.length > 6);
+    Object.assign(ui, { aiModels: list, aiMs: { ...ms }, aiRec: rec });
+    // every 9router test call goes on to a real provider and uses its quota, so its list is offered
+    // as the server gives it; Tes & simpan checks the model picked
+    if (prov === 'router') return say(`${list.length} model bisa dipakai dengan key ini.`);
+    let done = 0, idx = 0, why = '';
+    const initRec = rec;
+    say(`Mengetes model… 0/${all.length}`, 1);
+    const worker = async () => {
+      while (idx < all.length && !stale()) {
+        const n = all[idx++];
+        const [t, e, kind] = await probeModel(key, n);
+        if (stale()) return;
+        if (t) { ms[n] = Math.round(t); delete fail[n] } else { delete ms[n]; fail[n] = kind || 'err'; why ||= e }
+        setModelSub(box, n, ms, fail);
+        ui.aiMs = { ...ms };
+        say(`Mengetes model… ${++done}/${all.length}`, 1);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, all.length) }, worker));
+    if (stale()) return;
+    rec = list.includes(p.model) && ms[p.model] ? p.model : list.find(n => ms[n]) || rec;
+    if (rec !== initRec) {
+      box.querySelectorAll('.mo-rec').forEach(x => x.remove());
+      const rb = [...box.querySelectorAll('.mopt')].find(x => x.dataset.m === rec);
+      if (rb) rb.insertAdjacentHTML('beforeend', '<span class="mo-rec">Disarankan</span>');
+    }
     Object.assign(ui, { aiModels: list, aiMs: Object.fromEntries(list.filter(n => ms[n]).map(n => [n, Math.round(ms[n])])), aiRec: rec });
-    say(prov === 'router' ? `${list.length} model bisa dipakai dengan key ini.` : `${list.length} dari ${all.length} model menjawab dan bisa dipakai.`);
+    const ok = list.filter(n => ms[n]).length;
+    say(ok ? `${list.length} model tersedia (${ok} merespons tes).` : `${list.length} model tersedia.${why ? ' ' + why : ''}`);
   } catch (e) { if (aiMsFor === sig) { aiMsFor = ''; say(e.message) } }
 }
 function geminiError(status, j) {
@@ -4810,8 +4849,8 @@ function geminiError(status, j) {
 // (503 "high demand") or out of free quota (429, counted per model) the lighter models take over.
 const AI_BACKUP = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 async function geminiCall(key, model, parts, json, signal) {
-  const call = async thinking => {
-    const generationConfig = json ? { responseMimeType: 'application/json', temperature: .2 } : { temperature: 0, maxOutputTokens: 512 };
+  const call = async (thinking, useJson) => {
+    const generationConfig = useJson ? { responseMimeType: 'application/json', temperature: .2 } : { temperature: json ? .2 : 0, ...(json ? {} : { maxOutputTokens: 512 }) };
     if (thinking) generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal,
@@ -4819,9 +4858,12 @@ async function geminiCall(key, model, parts, json, signal) {
     });
     return [r, await r.json().catch(() => ({}))];
   };
-  const out = await call(true);
-  // models without a minimal thinking level refuse the setting; ask again without it
-  return out[0].status === 400 && /thinking/i.test(out[1]?.error?.message || '') ? call(false) : out;
+  let out = await call(true, json);
+  const msg = () => out[1]?.error?.message || '';
+  // models without a minimal thinking level or JSON mode refuse those settings; ask again without them
+  if (out[0].status === 400 && /thinking/i.test(msg())) out = await call(false, json);
+  if (json && out[0].status === 400 && /json|mime/i.test(msg())) out = await call(false, false);
+  return out;
 }
 async function gemini(parts, { key, model } = aiConf(), json = true, timeoutMs = 90000) {
   if (!navigator.onLine) throw new Error('Tidak ada koneksi internet.');
@@ -6738,8 +6780,8 @@ const A = {
       if (sig !== aiMsFor) await loadAiModels(true);
       const model = $('#aiModel').value || p.model, t0 = performance.now();
       await askAi([{ text: 'Balas hanya: OK' }], { prov, key, url, model }, false, 30000);
-      // 9router's list is not tested one by one; the model just tested shows its speed
-      if (prov === 'router' && sig === aiMsFor) ui.aiMs = { ...ui.aiMs, [model]: Math.round(performance.now() - t0) };
+      // record the speed of the model just verified on save
+      if (sig === aiMsFor) ui.aiMs = { ...ui.aiMs, [model]: Math.round(performance.now() - t0) };
       // the provider saved last is the one in use; the other one's key stays for switching back
       const s = aiStore(), c = sig === aiMsFor ? { key, model, models: ui.aiModels, ms: ui.aiMs, rec: ui.aiRec } : { key, model };
       if (prov === 'router') c.url = url;
